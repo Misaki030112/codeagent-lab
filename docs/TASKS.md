@@ -120,11 +120,43 @@ Expected: JSON output matching the same window schema as the Python CLI.
 
 ### TypeScript — spot-check examples
 
-| Expression | Expected output |
-|---|---|
-| `slugify("Hello__World!! ")` | `"hello-world"` |
-| `slugify("  --leading-- ")` | `"leading"` |
-| `formatMetricLabel("avg_session_time")` | `"Avg Session Time"` |
-| `formatMetricLabel("avgSessionTime")` | `"Avg Session Time"` |
-| `truncateMiddle("abcdefghij", 7)` | `"ab...ij"` |
-| `truncateMiddle("short", 10)` | `"short"` |
+#### `slugify` boundary cases
+
+| Expression | Expected output | What is being tested |
+|---|---|---|
+| `slugify("Hello World!")` | `"hello-world"` | Basic: lowercase + punctuation removal |
+| `slugify("Hello  World")` | `"hello-world"` | Consecutive spaces collapsed to one `-` |
+| `slugify("hello_world")` | `"hello-world"` | Underscores converted to `-` |
+| `slugify("Hello__World!! ")` | `"hello-world"` | Consecutive underscores + punctuation |
+| `slugify("  --leading-- ")` | `"leading"` | Leading/trailing spaces and separators stripped |
+| `slugify("a---b")` | `"a-b"` | Consecutive dashes collapsed |
+| `slugify("")` | `""` | Empty input → empty output |
+
+#### `formatMetricLabel` boundary cases
+
+| Expression | Expected output | What is being tested |
+|---|---|---|
+| `formatMetricLabel("total_revenue")` | `"Total Revenue"` | snake_case conversion |
+| `formatMetricLabel("avg_session_time")` | `"Avg Session Time"` | Multi-word snake_case |
+| `formatMetricLabel("avgSessionTime")` | `"Avg Session Time"` | camelCase split |
+| `formatMetricLabel("totalRevenue")` | `"Total Revenue"` | Two-word camelCase |
+| `formatMetricLabel("pageViewCount")` | `"Page View Count"` | Three-word camelCase |
+| `formatMetricLabel("revenue")` | `"Revenue"` | Single word, no separators |
+
+#### `truncateMiddle` boundary cases
+
+| Expression | Expected output | What is being tested |
+|---|---|---|
+| `truncateMiddle("abcdefghij", 7)` | `"ab...ij"` | Normal truncation |
+| `truncateMiddle("short", 10)` | `"short"` | `input.length < max` → unchanged |
+| `truncateMiddle("exact", 5)` | `"exact"` | `input.length === max` → unchanged |
+| `truncateMiddle("abcdefghij", 4)` | `"a..."` | Minimum `max`; `back=0` so suffix is empty |
+| `truncateMiddle("abcdefghij", 2)` | `"a..."` | `max < 4` clamped to 4; same as above |
+| `truncateMiddle("abcdefghij", 5)` | `"a...j"` | One char each side |
+| `truncateMiddle("", 7)` | `""` | Empty input → empty output |
+
+**`truncateMiddle` internals when `max < 4`:**  
+Any `max` below 4 is silently raised to 4. With `max = 4`:
+- `keep = 4 − 3 = 1`
+- `front = ⌈1/2⌉ = 1`, `back = ⌊1/2⌋ = 0`
+- Result: first character + `"..."` (four characters total)

@@ -98,6 +98,53 @@ Output (JSON):
 | `buildSummaryAnchor(section, label)` | HTML anchor for summary navigation | `("revenue", "Rev")` → `<a href="#revenue">Rev</a>` |
 | `truncateMiddle(input, max)` | Ellipsis in the middle | `("abcdefghij", 7)` → `"ab...ij"` |
 
+#### `slugify` — edge-case behaviour
+
+| Input | Output | Notes |
+|-------|--------|-------|
+| `"Hello World!"` | `"hello-world"` | Basic: lowercase + punctuation stripped |
+| `"Hello  World"` | `"hello-world"` | Consecutive spaces collapsed to one `-` |
+| `"hello_world"` | `"hello-world"` | Underscores converted to `-` |
+| `"Hello__World!!"` | `"hello-world"` | Consecutive underscores + punctuation both collapsed |
+| `"  --leading-- "` | `"leading"` | Leading/trailing whitespace and `-` stripped |
+| `"a---b"` | `"a-b"` | Consecutive separators collapsed |
+| `"café"` | `"caf"` | Non-ASCII chars treated as punctuation and removed |
+| `""` | `""` | Empty string returns empty string |
+
+Step-by-step pipeline for `"Hello__World!!"`:
+1. `.trim()` → `"Hello__World!!"`
+2. `.toLowerCase()` → `"hello__world!!"`
+3. `/_/g → '-'` → `"hello--world!!"`
+4. `/[^\w\s-]/g → ''` → `"hello--world"` (removes `!`)
+5. `/[\s-]+/g → '-'` → `"hello-world"` (collapses consecutive `-`)
+6. `/^-+|-+$/g → ''` → `"hello-world"` (no change)
+
+#### `formatMetricLabel` — edge-case behaviour
+
+| Input | Output | Notes |
+|-------|--------|-------|
+| `"total_revenue"` | `"Total Revenue"` | snake_case: underscores → spaces, then title-case |
+| `"avg_session_time"` | `"Avg Session Time"` | Multi-word snake_case |
+| `"avgSessionTime"` | `"Avg Session Time"` | camelCase: space inserted before each uppercase letter |
+| `"totalRevenue"` | `"Total Revenue"` | camelCase |
+| `"pageViewCount"` | `"Page View Count"` | camelCase multi-word |
+| `"revenue"` | `"Revenue"` | Single word, no separators |
+
+#### `truncateMiddle` — edge-case behaviour
+
+| Input | `max` | Output | Notes |
+|-------|-------|--------|-------|
+| `"abcdefghij"` | `7` | `"ab...ij"` | Normal truncation |
+| `"short"` | `10` | `"short"` | `input.length <= max` → returned unchanged |
+| `"exact"` | `5` | `"exact"` | `input.length === max` → returned unchanged |
+| `"abcdefghij"` | `2` | `"a..."` | `max < 4` clamped to `4`; `keep=1`, `front=1`, `back=0` |
+| `"abcdefghij"` | `4` | `"a..."` | Minimum useful truncation |
+| `"abcdefghij"` | `5` | `"a...j"` | `keep=2`, `front=1`, `back=1` |
+| `""` | `7` | `""` | Empty string: `length(0) <= max` → returned unchanged |
+
+When `max` is clamped to `4`: `keep = 4 − 3 = 1`, `front = ⌈1/2⌉ = 1`, `back = ⌊1/2⌋ = 0`.  
+The result is always exactly `max` characters long when truncation occurs.
+
 ## API summary
 
 ### Go (`package calc`)
