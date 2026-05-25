@@ -128,3 +128,69 @@ Expected: JSON output matching the same window schema as the Python CLI.
 | `formatMetricLabel("avgSessionTime")` | `"Avg Session Time"` |
 | `truncateMiddle("abcdefghij", 7)` | `"ab...ij"` |
 | `truncateMiddle("short", 10)` | `"short"` |
+
+### TypeScript — boundary behaviour
+
+#### `slugify`
+
+The pipeline applied in order:
+
+1. `trim()` — removes leading/trailing whitespace before any other step.
+2. `toLowerCase()` — full lowercase conversion.
+3. `replace(/_/g, '-')` — every underscore becomes a hyphen.
+4. `replace(/[^\w\s-]/g, '')` — strips punctuation (keeps letters, digits, spaces, hyphens).
+5. `replace(/[\s-]+/g, '-')` — collapses any run of spaces and/or hyphens to a single hyphen.
+6. `replace(/^-+|-+$/g, '')` — removes any leading or trailing hyphens from the result.
+
+Boundary cases and their expected outputs:
+
+| Expression | Expected output | Why |
+|---|---|---|
+| `slugify("  hello   world  ")` | `"hello-world"` | Leading/trailing spaces trimmed; internal run collapsed |
+| `slugify("hello__world")` | `"hello-world"` | Double underscore → double hyphen → single hyphen (step 3 + 5) |
+| `slugify("hello---world")` | `"hello-world"` | Consecutive hyphens collapsed in step 5 |
+| `slugify("hello_-_world")` | `"hello-world"` | Mixed underscore+hyphen run collapsed |
+| `slugify("  --leading-- ")` | `"leading"` | Trim + leading/trailing hyphens stripped |
+| `slugify("!@#$%")` | `""` | All chars stripped; empty string returned |
+| `slugify("café")` | `"caf"` | Non-ASCII `é` removed by step 4; `\w` matches only `[a-zA-Z0-9_]` in JS |
+
+#### `formatMetricLabel`
+
+The pipeline applied in order:
+
+1. `replace(/_/g, ' ')` — converts snake_case underscores to spaces.
+2. `replace(/([a-z])([A-Z])/g, '$1 $2')` — inserts a space before each uppercase letter preceded by a lowercase letter (camelCase splitting).
+3. `replace(/\b\w/g, c => c.toUpperCase())` — title-cases the first character of every word.
+
+Boundary cases and their expected outputs:
+
+| Expression | Expected output | Why |
+|---|---|---|
+| `formatMetricLabel("total_revenue")` | `"Total Revenue"` | Underscore → space, then title-case |
+| `formatMetricLabel("avgSessionTime")` | `"Avg Session Time"` | camelCase split then title-case |
+| `formatMetricLabel("avg_session_time")` | `"Avg Session Time"` | snake_case |
+| `formatMetricLabel("URLPath")` | `"URLPath"` | No lowercase-then-uppercase boundary, not split |
+| `formatMetricLabel("myURLPath")` | `"My URLPath"` | Only the `y→U` boundary is split; `URL` stays together |
+| `formatMetricLabel("already Title")` | `"Already Title"` | No separators, already spaced — title-casing applied |
+| `formatMetricLabel("")` | `""` | Empty string passes through unchanged |
+
+#### `truncateMiddle`
+
+Boundary constraints:
+
+- If `max < 4`, it is silently clamped to `4`. The minimum meaningful output is `"x...y"` (1 char + `...` + 1 char = 5 chars) but with `max=4` the split is `keep=1`, `front=ceil(0.5)=1`, `back=floor(0.5)=0`, so the result is `input[0] + "..."` with no trailing char.
+- If `input.length <= max`, the original string is returned unchanged — no ellipsis is ever added.
+- The ellipsis `"..."` is always exactly 3 characters. The kept characters around it are `keep = max - 3`, split asymmetrically: `front = ceil(keep/2)`, `back = floor(keep/2)` (front gets the extra character when `keep` is odd).
+
+Boundary cases and their expected outputs:
+
+| Expression | Expected output | Why |
+|---|---|---|
+| `truncateMiddle("abcdefghij", 7)` | `"ab...ij"` | `keep=4`, `front=2`, `back=2` |
+| `truncateMiddle("abcdefghij", 8)` | `"abc...ij"` | `keep=5`, `front=3`, `back=2` |
+| `truncateMiddle("short", 10)` | `"short"` | `length(5) <= max(10)` → unchanged |
+| `truncateMiddle("abcd", 4)` | `"abcd"` | `length(4) <= max(4)` → unchanged |
+| `truncateMiddle("abcde", 4)` | `"a..."` | `max=4`, `keep=1`, `front=1`, `back=0` — no trailing char |
+| `truncateMiddle("abcde", 3)` | `"a..."` | `max` clamped to 4, same as above |
+| `truncateMiddle("abcde", 1)` | `"a..."` | `max` clamped to 4, same as above |
+| `truncateMiddle("", 7)` | `""` | Empty string: `length(0) <= max(7)` → unchanged |
