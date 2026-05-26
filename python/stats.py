@@ -52,7 +52,7 @@ def percent_change(prev: float, current: float) -> float:
 
 
 def build_summary(values: Iterable[float]) -> dict:
-    """Return a dict with count, sum, min, max, average, and median."""
+    """Return a dict with count, sum, min, max, span, average, and median."""
     items = list(values)
     if not items:
         return {
@@ -60,14 +60,18 @@ def build_summary(values: Iterable[float]) -> dict:
             "sum": 0,
             "min": 0,
             "max": 0,
+            "span": 0,
             "average": 0,
             "median": 0,
         }
+    mn = min(items)
+    mx = max(items)
     return {
         "count": len(items),
         "sum": sum(items),
-        "min": min(items),
-        "max": max(items),
+        "min": mn,
+        "max": mx,
+        "span": mx - mn,
         "average": average(items),
         "median": median(items),
     }

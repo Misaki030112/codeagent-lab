@@ -91,6 +91,7 @@ class TestBuildSummary(unittest.TestCase):
         s = build_summary([])
         self.assertEqual(s["count"], 0)
         self.assertEqual(s["sum"], 0)
+        self.assertEqual(s["span"], 0)
 
     def test_single(self):
         s = build_summary([10])
@@ -98,6 +99,7 @@ class TestBuildSummary(unittest.TestCase):
         self.assertEqual(s["sum"], 10)
         self.assertEqual(s["min"], 10)
         self.assertEqual(s["max"], 10)
+        self.assertEqual(s["span"], 0)
         self.assertEqual(s["average"], 10)
         self.assertEqual(s["median"], 10)
 
@@ -107,6 +109,7 @@ class TestBuildSummary(unittest.TestCase):
         self.assertEqual(s["sum"], 15)
         self.assertEqual(s["min"], 1)
         self.assertEqual(s["max"], 5)
+        self.assertEqual(s["span"], 4)
         self.assertAlmostEqual(s["average"], 3.0)
         self.assertEqual(s["median"], 3)
 
@@ -114,11 +117,16 @@ class TestBuildSummary(unittest.TestCase):
         s = build_summary([-10, -5, 0, 5, 10])
         self.assertEqual(s["min"], -10)
         self.assertEqual(s["max"], 10)
+        self.assertEqual(s["span"], 20)
         self.assertAlmostEqual(s["average"], 0.0)
+
+    def test_span(self):
+        s = build_summary([3, 7, 1, 9, 2])
+        self.assertEqual(s["span"], 8)
 
     def test_keys_present(self):
         s = build_summary([1, 2, 3])
-        for key in ("count", "sum", "min", "max", "average", "median"):
+        for key in ("count", "sum", "min", "max", "span", "average", "median"):
             self.assertIn(key, s)
 
     def test_generator_input(self):
