@@ -1,0 +1,19 @@
+{
+  "metric": "revenue",
+  "summary": {
+    "count": 5,
+    "sum": 650.0,
+    "min": 80.0,
+    "max": 200.0,
+    "average": 130.0,
+    "median": 120.0,
+    "variance": 1760.0,
+    "std_dev": 41.9524,
+    "p90": 180.0,
+    "p95": 190.0,
+    "first": 100.0,
+    "last": 200.0,
+    "delta": 100.0,
+    "percent_change": 100.0
+  }
+}
