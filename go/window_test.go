@@ -128,6 +128,9 @@ func TestBuildWindowSummariesSingleWindow(t *testing.T) {
 	if w.Summary.Max != 30 {
 		t.Fatalf("expected max 30, got %f", w.Summary.Max)
 	}
+	if w.Summary.Span != 20 {
+		t.Fatalf("expected span 20, got %f", w.Summary.Span)
+	}
 }
 
 func TestBuildWindowSummariesMultipleWindows(t *testing.T) {

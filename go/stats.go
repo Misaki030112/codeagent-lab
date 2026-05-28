@@ -12,6 +12,7 @@ type Summary struct {
 	Sum     float64 `json:"sum"`
 	Min     float64 `json:"min"`
 	Max     float64 `json:"max"`
+	Span    float64 `json:"span"`
 	Average float64 `json:"average"`
 	Median  float64 `json:"median"`
 }
@@ -84,6 +85,7 @@ func BuildSummary(values []float64) Summary {
 			s.Max = v
 		}
 	}
+	s.Span = s.Max - s.Min
 
 	return s
 }

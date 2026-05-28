@@ -91,6 +91,7 @@ class TestBuildSummary(unittest.TestCase):
         s = build_summary([])
         self.assertEqual(s["count"], 0)
         self.assertEqual(s["sum"], 0)
+        self.assertEqual(s["span"], 0)
 
     def test_single(self):
         s = build_summary([10])
@@ -98,6 +99,7 @@ class TestBuildSummary(unittest.TestCase):
         self.assertEqual(s["sum"], 10)
         self.assertEqual(s["min"], 10)
         self.assertEqual(s["max"], 10)
+        self.assertEqual(s["span"], 0)
         self.assertEqual(s["average"], 10)
         self.assertEqual(s["median"], 10)
 
@@ -107,6 +109,7 @@ class TestBuildSummary(unittest.TestCase):
         self.assertEqual(s["sum"], 15)
         self.assertEqual(s["min"], 1)
         self.assertEqual(s["max"], 5)
+        self.assertEqual(s["span"], 4)
         self.assertAlmostEqual(s["average"], 3.0)
         self.assertEqual(s["median"], 3)
 
@@ -114,16 +117,18 @@ class TestBuildSummary(unittest.TestCase):
         s = build_summary([-10, -5, 0, 5, 10])
         self.assertEqual(s["min"], -10)
         self.assertEqual(s["max"], 10)
+        self.assertEqual(s["span"], 20)
         self.assertAlmostEqual(s["average"], 0.0)
 
     def test_keys_present(self):
         s = build_summary([1, 2, 3])
-        for key in ("count", "sum", "min", "max", "average", "median"):
+        for key in ("count", "sum", "min", "max", "span", "average", "median"):
             self.assertIn(key, s)
 
     def test_generator_input(self):
         s = build_summary(x for x in [2, 4, 6])
         self.assertEqual(s["count"], 3)
+        self.assertEqual(s["span"], 4)
         self.assertAlmostEqual(s["average"], 4.0)
 
 
@@ -204,6 +209,7 @@ class TestBuildWindowSummaries(unittest.TestCase):
         self.assertEqual(windows[0]["window_end"], "2026-04-01T10:05:00Z")
         self.assertEqual(windows[0]["summary"]["count"], 3)
         self.assertEqual(windows[0]["summary"]["sum"], 60.0)
+        self.assertEqual(windows[0]["summary"]["span"], 20.0)
 
     def test_multiple_windows(self):
         events = [
