@@ -1,8 +1,8 @@
 default_runtime: native
 
 schedule:
-  - name: Weekly dependency health review
+  - name: 每周依赖健康检查
     cron: "0 9 * * 1"
     timezone: Asia/Shanghai
     runtime: native
-    prompt: "Review dependency manifests and recent repository changes for security or maintenance risks. Report actionable findings with file references. Do not modify files."
+    prompt: "检查仓库中的依赖清单和最近代码变更，识别需要处理的安全风险、版本过期和维护问题。按严重程度列出可执行建议，并标注相关文件；不要修改文件。"
