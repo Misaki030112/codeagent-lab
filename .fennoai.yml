@@ -1,0 +1,8 @@
+default_runtime: native
+
+schedule:
+  - name: Weekly dependency health review
+    cron: "0 9 * * 1"
+    timezone: Asia/Shanghai
+    runtime: native
+    prompt: "Review dependency manifests and recent repository changes for security or maintenance risks. Report actionable findings with file references. Do not modify files."
