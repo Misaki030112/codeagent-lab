@@ -93,10 +93,12 @@ Output (JSON):
 
 | Function | Description | Example |
 |----------|-------------|---------|
-| `slugify(input)` | URL-safe slug | `"Hello World!"` → `"hello-world"` |
-| `formatMetricLabel(key)` | Title-case label from snake/camel key | `"total_revenue"` → `"Total Revenue"` |
+| `slugify(input)` | URL-safe slug — trims, lowercases, replaces `_` with `-`, strips punctuation, collapses separator runs, strips leading/trailing `-` | `"Hello__World!! "` → `"hello-world"` |
+| `formatMetricLabel(key)` | Title-case label from snake_case or camelCase key | `"total_revenue"` → `"Total Revenue"`, `"avgSessionTime"` → `"Avg Session Time"` |
 | `buildSummaryAnchor(section, label)` | HTML anchor for summary navigation | `("revenue", "Rev")` → `<a href="#revenue">Rev</a>` |
-| `truncateMiddle(input, max)` | Ellipsis in the middle | `("abcdefghij", 7)` → `"ab...ij"` |
+| `truncateMiddle(input, max)` | Ellipsis in the middle; returns unchanged if `input.length <= max`; `max` clamped to 4 | `("abcdefghij", 7)` → `"ab...ij"` |
+
+See [`docs/TASKS.md` — TypeScript boundary behaviour](docs/TASKS.md#typescript--boundary-behaviour) for detailed edge-case tables.
 
 ## API summary
 
