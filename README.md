@@ -29,10 +29,11 @@ cd go && go test ./...
 cd go && go run ./cmd/server
 ```
 
-Upload a CSV file to get rolling 5-minute window summaries:
+Upload a CSV file for five-minute summaries, or set `window_minutes` to `5`, `15`, or `60`. Invalid or repeated values return HTTP 400.
 
 ```bash
 curl -F "file=@events.csv" http://localhost:8080/api/window-summary
+curl -F "file=@events.csv" 'http://localhost:8080/api/window-summary?window_minutes=15'
 ```
 
 ### Python — run tests
