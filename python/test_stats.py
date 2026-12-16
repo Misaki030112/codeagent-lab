@@ -85,6 +85,9 @@ class TestPercentChange(unittest.TestCase):
     def test_negative_prev(self):
         self.assertAlmostEqual(percent_change(-100, -50), 50.0)
 
+    def test_crossing_zero(self):
+        self.assertAlmostEqual(percent_change(-100, 50), 150.0)
+
 
 class TestBuildSummary(unittest.TestCase):
     def test_empty(self):
