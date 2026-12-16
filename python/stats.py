@@ -19,7 +19,9 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import Iterable
 
-WINDOW_SIZE = timedelta(seconds=300)  # 5 minutes
+DEFAULT_WINDOW_MINUTES = 5
+WINDOW_MINUTES = (DEFAULT_WINDOW_MINUTES, 15, 60)
+WINDOW_SIZE = timedelta(minutes=DEFAULT_WINDOW_MINUTES)
 
 
 def average(values: Iterable[float]) -> float:
@@ -71,14 +73,6 @@ def build_summary(values: Iterable[float]) -> dict:
         "average": average(items),
         "median": median(items),
     }
-
-
-def _window_start(ts: datetime) -> datetime:
-    """Return the start of the 5-minute bucket containing ts."""
-    ts_utc = ts.astimezone(timezone.utc)
-    epoch = int(ts_utc.timestamp())
-    bucket = epoch - (epoch % int(WINDOW_SIZE.total_seconds()))
-    return datetime.fromtimestamp(bucket, tz=timezone.utc)
 
 
 def parse_csv(filepath: str) -> list[tuple[datetime, float]]:
@@ -134,24 +128,29 @@ def parse_csv(filepath: str) -> list[tuple[datetime, float]]:
 
 def build_window_summaries(
     events: list[tuple[datetime, float]],
+    window_minutes: int = DEFAULT_WINDOW_MINUTES,
 ) -> list[dict]:
-    """Group events into fixed 5-minute windows and compute summaries.
+    """Group events into UTC-aligned 5, 15 or 60 minute windows.
 
     Uses [start, end) semantics. Out-of-order input is handled gracefully.
     Empty windows are not emitted.
     """
-    if not events:
-        return []
+    if not isinstance(window_minutes, int) or window_minutes not in WINDOW_MINUTES:
+        raise ValueError("window_minutes must be 5, 15 or 60")
+    duration = timedelta(minutes=window_minutes)
 
     buckets: dict[datetime, list[float]] = {}
     for ts, val in events:
-        ws = _window_start(ts)
+        utc = ts.astimezone(timezone.utc)
+        ws = utc.replace(
+            minute=utc.minute - utc.minute % window_minutes, second=0, microsecond=0
+        )
         buckets.setdefault(ws, []).append(val)
 
     window_starts = sorted(buckets.keys())
     result = []
     for ws in window_starts:
-        we = ws + WINDOW_SIZE
+        we = ws + duration
         result.append(
             {
                 "window_start": ws.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -173,7 +172,15 @@ def main() -> None:
         "--file",
         help="Path to a CSV file with timestamp,value columns",
     )
+    parser.add_argument(
+        "--window-minutes",
+        type=int,
+        choices=WINDOW_MINUTES,
+        help="UTC bucket length for --file (default 5 minutes)",
+    )
     args = parser.parse_args()
+    if args.window_minutes is not None and args.file is None:
+        parser.error("--window-minutes requires --file")
 
     if args.values is not None:
         try:
@@ -186,7 +193,7 @@ def main() -> None:
         print(json.dumps(result, indent=2))
     else:
         events = parse_csv(args.file)
-        windows = build_window_summaries(events)
+        windows = build_window_summaries(events, args.window_minutes or DEFAULT_WINDOW_MINUTES)
         result = {"windows": windows}
         print(json.dumps(result, indent=2))
 

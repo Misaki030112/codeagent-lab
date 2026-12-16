@@ -229,6 +229,28 @@ class TestBuildWindowSummaries(unittest.TestCase):
         self.assertEqual(windows[0]["window_start"], "2026-04-01T10:00:00Z")
         self.assertEqual(windows[0]["summary"]["count"], 2)
 
+    def test_utc_intervals(self):
+        events = [
+            (self._ts("2026-04-02T00:00:00+00:00"), 10),
+            (self._ts("2026-04-02T07:15:00+08:00"), 4),
+            (self._ts("2026-04-01T23:14:59.999999+00:00"), 3),
+        ]
+        quarters = build_window_summaries(events, 15)
+        self.assertEqual(
+            [w["window_start"] for w in quarters],
+            ["2026-04-01T23:00:00Z", "2026-04-01T23:15:00Z", "2026-04-02T00:00:00Z"],
+        )
+        self.assertEqual(quarters[0]["window_end"], quarters[1]["window_start"])
+        hours = build_window_summaries(events, 60)
+        self.assertEqual([w["summary"]["sum"] for w in hours], [7, 10])
+        self.assertEqual(hours[0]["window_end"], "2026-04-02T00:00:00Z")
+        self.assertEqual(build_window_summaries(events, 5), build_window_summaries(events))
+
+    def test_invalid_interval(self):
+        for minutes in (0, -5, 10):
+            with self.subTest(minutes=minutes), self.assertRaises(ValueError):
+                build_window_summaries([], minutes)
+
     def test_boundary_point(self):
         events = [
             (self._ts("2026-04-01T10:04:59+00:00"), 1.0),
@@ -259,6 +281,32 @@ class TestCLIFileMode(unittest.TestCase):
         data = json.loads(result.stdout)
         self.assertIn("windows", data)
         self.assertEqual(len(data["windows"]), 1)
+
+    def test_window_minutes(self):
+        path = _write_csv(
+            self,
+            "timestamp,value\n2026-04-01T10:00:00+00:00,10\n2026-04-01T10:06:00+00:00,20\n",
+        )
+        result = subprocess.run(
+            ["python3", self._stats_py_path, "--file", path, "--window-minutes", "15"],
+            capture_output=True, text=True, check=True,
+        )
+        windows = json.loads(result.stdout)["windows"]
+        self.assertEqual(len(windows), 1)
+        self.assertEqual(windows[0]["summary"]["sum"], 30)
+        self.assertEqual(windows[0]["window_end"], "2026-04-01T10:15:00Z")
+
+    def test_invalid_window_arguments(self):
+        for args, message in [
+            (["--values", "1", "--window-minutes", "5"], "requires --file"),
+            (["--file", "events.csv", "--window-minutes", "10"], "invalid choice"),
+        ]:
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    ["python3", self._stats_py_path, *args], capture_output=True, text=True
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(message, result.stderr)
 
     def test_values_and_file_mutually_exclusive(self):
         result = subprocess.run(
