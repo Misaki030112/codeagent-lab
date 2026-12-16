@@ -17,7 +17,7 @@ This repository implements a small but realistic analytics toolkit across three 
 
 ## Quick start
 
-### Go — run tests
+### Go — run unit tests
 
 ```bash
 cd go && go test ./...
