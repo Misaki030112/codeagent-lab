@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"time"
 )
 
-// WindowSize is the fixed duration for each aggregation bucket.
+// WindowSize is the default duration for each aggregation bucket.
 const WindowSize = 5 * time.Minute
 
 // Event represents a single timestamped numeric observation.
@@ -87,22 +88,21 @@ func ParseCSV(r io.Reader) ([]Event, []error) {
 	return events, errs
 }
 
-// windowStart returns the start of the 5-minute bucket containing t.
-func windowStart(t time.Time) time.Time {
-	return t.UTC().Truncate(WindowSize)
-}
-
 // BuildWindowSummaries groups events into fixed 5-minute windows using
 // [start, end) semantics and computes a Summary for each window.
 // Out-of-order input is handled gracefully. Empty windows are not emitted.
 func BuildWindowSummaries(events []Event) []WindowSummary {
+	return buildWindowSummaries(events, WindowSize)
+}
+
+func buildWindowSummaries(events []Event, size time.Duration) []WindowSummary {
 	if len(events) == 0 {
 		return nil
 	}
 
 	buckets := make(map[time.Time][]float64)
 	for _, e := range events {
-		ws := windowStart(e.Timestamp)
+		ws := e.Timestamp.UTC().Truncate(size)
 		buckets[ws] = append(buckets[ws], e.Value)
 	}
 
@@ -118,7 +118,7 @@ func BuildWindowSummaries(events []Event) []WindowSummary {
 	for _, ws := range starts {
 		result = append(result, WindowSummary{
 			WindowStart: ws.Format(time.RFC3339),
-			WindowEnd:   ws.Add(WindowSize).Format(time.RFC3339),
+			WindowEnd:   ws.Add(size).Format(time.RFC3339),
 			Summary:     BuildSummary(buckets[ws]),
 		})
 	}
@@ -126,12 +126,41 @@ func BuildWindowSummaries(events []Event) []WindowSummary {
 	return result
 }
 
-// HandleWindowSummary is an HTTP handler that accepts a CSV file via
-// POST multipart form upload (field name "file") and returns the
-// per-window summary JSON.
+func parseWindowSize(rawQuery string) (time.Duration, bool) {
+	query, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return 0, false
+	}
+	values, ok := query["window_minutes"]
+	if !ok {
+		return WindowSize, true
+	}
+	if len(values) != 1 {
+		return 0, false
+	}
+	switch values[0] {
+	case "5":
+		return 5 * time.Minute, true
+	case "15":
+		return 15 * time.Minute, true
+	case "60":
+		return time.Hour, true
+	default:
+		return 0, false
+	}
+}
+
+// HandleWindowSummary accepts a multipart CSV upload (field "file") and
+// returns JSON summaries. The window_minutes query parameter defaults to 5.
 func HandleWindowSummary(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSONError(w, http.StatusMethodNotAllowed, "only POST is allowed")
+		return
+	}
+
+	size, ok := parseWindowSize(r.URL.RawQuery)
+	if !ok {
+		writeJSONError(w, http.StatusBadRequest, "window_minutes must be a single value of 5, 15, or 60")
 		return
 	}
 
@@ -150,7 +179,7 @@ func HandleWindowSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	windows := BuildWindowSummaries(events)
+	windows := buildWindowSummaries(events, size)
 	if windows == nil {
 		windows = []WindowSummary{}
 	}

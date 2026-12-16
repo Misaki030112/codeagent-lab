@@ -29,10 +29,11 @@ cd go && go test ./...
 cd go && go run ./cmd/server
 ```
 
-Upload a CSV file to get rolling 5-minute window summaries:
+Upload a CSV file for five-minute summaries, or set `window_minutes` to `5`, `15`, or `60`. Invalid or repeated values return HTTP 400.
 
 ```bash
 curl -F "file=@events.csv" http://localhost:8080/api/window-summary
+curl -F "file=@events.csv" 'http://localhost:8080/api/window-summary?window_minutes=15'
 ```
 
 ### Python — run tests
@@ -60,13 +61,16 @@ Output (JSON):
 }
 ```
 
-### Python — CSV rolling window
+### Python — CSV time windows
+
+With `--file`, use `--window-minutes` to group events into 5, 15, or 60 minute intervals. The default is 5 minutes.
 
 ```bash
 python3 python/stats.py --file events.csv
+python3 python/stats.py --file events.csv --window-minutes 15
 ```
 
-Output (JSON):
+The first command produces five-minute summaries.
 
 ```json
 {
@@ -120,7 +124,7 @@ Output (JSON):
 - `percent_change(prev, current)` → `float`
 - `build_summary(values)` → `dict`
 - `parse_csv(filepath)` → `list[tuple[datetime, float]]`
-- `build_window_summaries(events)` → `list[dict]`
+- `build_window_summaries(events, window_minutes=5)` → `list[dict]`
 
 ## CSV input format
 
@@ -134,13 +138,13 @@ timestamp,value
 - `timestamp`: RFC 3339 format (UTC recommended)
 - `value`: floating-point number
 
-## Rolling window design
+## Time windows
 
 | Aspect | Rule |
 |--------|------|
-| Window type | Fixed 5-minute time buckets (not sliding) |
-| Boundary | `[start, end)` — an event at exactly `10:05:00` belongs to the `10:05–10:10` bucket |
-| Out-of-order input | Sorted by timestamp before grouping |
+| Window type | Fixed intervals aligned to the UTC hour. The default is 5 minutes. |
+| Boundary | `[start, end)` — with the default interval, an event at exactly `10:05:00` belongs to the `10:05–10:10` bucket |
+| Out-of-order input | Grouped by timestamp and returned in chronological order |
 | Empty windows | Not emitted — only windows containing events appear in output |
 | Invalid rows | Skipped with warnings; valid rows are still processed |
 | Shared schema | `window_start`, `window_end`, `summary` with `count`/`sum`/`min`/`max`/`average`/`median` |

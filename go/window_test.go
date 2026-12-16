@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -192,8 +193,13 @@ func TestBuildWindowSummariesBoundaryPoint(t *testing.T) {
 
 func postCSV(t *testing.T, csvData string) *httptest.ResponseRecorder {
 	t.Helper()
+	return postCSVQuery(t, csvData, "")
+}
+
+func postCSVQuery(t *testing.T, csvData, query string) *httptest.ResponseRecorder {
+	t.Helper()
 	body, contentType := createMultipartForm(t, "file", "data.csv", csvData)
-	req := httptest.NewRequest(http.MethodPost, "/api/window-summary", body)
+	req := httptest.NewRequest(http.MethodPost, "/api/window-summary"+query, body)
 	req.Header.Set("Content-Type", contentType)
 	rr := httptest.NewRecorder()
 	HandleWindowSummary(rr, req)
@@ -217,6 +223,66 @@ func TestHandleWindowSummarySuccess(t *testing.T) {
 	result := decodeWindowResult(t, rr)
 	if len(result.Windows) != 1 {
 		t.Fatalf("expected 1 window, got %d", len(result.Windows))
+	}
+}
+
+func TestHandleWindowSummaryIntervals(t *testing.T) {
+	csvData := "timestamp,value\n" +
+		"2026-04-01T11:00:00Z,40\n" +
+		"2026-04-01T18:15:00+08:00,20\n" +
+		"2026-04-01T10:14:59Z,10\n" +
+		"2026-04-01T10:06:00Z,5\n"
+	window := func(start, end string, values ...float64) WindowSummary {
+		return WindowSummary{
+			WindowStart: "2026-04-01T" + start + ":00Z",
+			WindowEnd:   "2026-04-01T" + end + ":00Z",
+			Summary:     BuildSummary(values),
+		}
+	}
+	defaultWindows := []WindowSummary{
+		window("10:05", "10:10", 5),
+		window("10:10", "10:15", 10),
+		window("10:15", "10:20", 20),
+		window("11:00", "11:05", 40),
+	}
+	for _, tc := range []struct {
+		query string
+		want  []WindowSummary
+	}{
+		{"", defaultWindows},
+		{"?window_minutes=5", defaultWindows},
+		{"?window_minutes=15", []WindowSummary{
+			window("10:00", "10:15", 5, 10),
+			window("10:15", "10:30", 20),
+			window("11:00", "11:15", 40),
+		}},
+		{"?window_minutes=60", []WindowSummary{
+			window("10:00", "11:00", 5, 10, 20),
+			window("11:00", "12:00", 40),
+		}},
+	} {
+		t.Run("POST"+tc.query, func(t *testing.T) {
+			rr := postCSVQuery(t, csvData, tc.query)
+			if rr.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body.String())
+			}
+			if got := decodeWindowResult(t, rr).Windows; !slices.Equal(got, tc.want) {
+				t.Fatalf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestHandleWindowSummaryInvalidIntervals(t *testing.T) {
+	for _, value := range []string{"", "0", "-5", "30", "15.0", "abc", "%zz", "5&window_minutes=15"} {
+		t.Run("window_minutes="+value, func(t *testing.T) {
+			rr := postCSVQuery(t, "timestamp,value\n", "?window_minutes="+value)
+			var result map[string]string
+			if rr.Code != http.StatusBadRequest || json.Unmarshal(rr.Body.Bytes(), &result) != nil ||
+				!strings.Contains(result["error"], "window_minutes") {
+				t.Fatalf("expected a window_minutes error, got %d: %s", rr.Code, rr.Body.String())
+			}
+		})
 	}
 }
 
