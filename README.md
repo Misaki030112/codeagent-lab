@@ -12,7 +12,7 @@ This repository implements a small but realistic analytics toolkit across three 
 |-----------|----------|---------|
 | `go/` | Go | Arithmetic helpers (`calc.go`) and statistical summary functions (`stats.go`) |
 | `python/` | Python | Reusable stats module with CLI entry point (`stats.py`) |
-| `web/` | TypeScript | Display/string helpers for analytics dashboards (`string.ts`) |
+| `web/` | TypeScript | Display/string helpers (`string.ts`) and the front-desk page for the wheel-throwing class desk (`wheel-class.ts`) |
 | `docs/` | Markdown | Test prompts and manual verification steps |
 
 ## Quick start
@@ -34,6 +34,24 @@ Upload a CSV file to get rolling 5-minute window summaries:
 ```bash
 curl -F "file=@events.csv" http://localhost:8080/api/window-summary
 ```
+
+### Go — wheel-throwing class desk (front-desk page + waitlist API)
+
+Build the front-desk page once, then start the server:
+
+```bash
+cd web && npm install && npm run build && cd ..
+cd go && go run ./cmd/server    # serves the page at http://localhost:8080/ and the API under /api/
+```
+
+The server flags are `-addr` (default `:8080`), `-web` (built page directory, default `../web/static`),
+and `-data` (JSON file that stores today's sessions and waitlists, default `wheel-class.json`; pass `-data ""`
+to keep state in memory only).
+
+A fresh desk starts with no sessions. Use **新增场次** on the page to schedule today's classes, register
+guests (directly while a seat is free), then keep waitlists per session: add names on the spot, mark who has
+been called, filter to people not called yet (queue numbers stay unchanged), seat the first person in line when
+a cancellation frees a seat, or remove a guest with a confirmation step (removals can be undone for nine seconds).
 
 ### Python — run tests
 
@@ -112,6 +130,33 @@ Output (JSON):
 - `ParseCSV(r io.Reader) ([]Event, []error)` — parse `timestamp,value` CSV
 - `BuildWindowSummaries(events []Event) []WindowSummary` — fixed 5-min window aggregation
 - `HandleWindowSummary(w, r)` — HTTP handler (POST multipart form with `file` field)
+- `NewWheelClassDesk(opts) (*WheelClassDesk, error)` — desk state, reloaded from `DataPath` when set
+- `RegisterWheelClassRoutes(mux, desk)` — registers the wheel-class desk API routes
+
+### Wheel-class desk API (`go/waitlist.go`)
+
+| Method & path | Purpose |
+|---------------|---------|
+| `GET /api/wheel-class` | Today's date, studio clock, sessions with rosters/vacancy, and the sorted waitlist |
+| `POST /api/wheel-class/sessions` | Schedule a session (`time`, `end`, `title`, `coach`, `capacity`) |
+| `POST /api/wheel-class/sessions/{id}/guests` | Register a guest while a seat is free (`name`) |
+| `POST /api/wheel-class/sessions/{id}/cancellations` | Record a guest cancellation, freeing a seat (`guestId`) |
+| `POST /api/waitlist` | Add a person to one session's waitlist (`sessionId`, `name`, `phone`, `source`) |
+| `DELETE /api/waitlist/{id}` | Remove a waitlist entry |
+| `POST /api/waitlist/restore` | Put a removed entry back at its original place (`entry`) |
+| `POST /api/waitlist/{id}/contact` | Mark or clear "already called" (`contacted`) |
+| `POST /api/waitlist/{id}/seat` | Give a waitlist entry a seat when a seat is free |
+
+Errors are JSON `{"error": "..."}` with 422 for invalid input, 409 for conflicts (duplicate name or
+session time, full session), and 404 for entries that are gone. Waitlist entries are ordered by
+registration time (`joinedAt`, then `id`), so positions are stable; the contact filter never renumbers them.
+
+### Web helper (`web/src/waitlist.ts`)
+
+- `sortQueue(entries)` / `queueForSession(waitlist, sessionId)` — queue order
+- `visibleQueue(queue, onlyUncontacted)` — filtered rows that keep their original positions
+- `filterSummary(queue)` — uncontacted count and the text beside the "只看未联系" switch
+- `validateWaitlistInput(name, phone)` / `validateSessionDraft(draft)` — client-side checks matching the API
 
 ### Python (`stats`)
 
